@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Integration &amp; Usage Guide | PhishGuard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">PhishGuard</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="/setup">Usage Guide</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container pb-5">
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h1 class="section-title mb-3">System Integration &amp; Usage Guide</h1>
+                <p class="mb-0">
+                    This section provides instructions for integrating the PhishGuard AI detection engine with supported email platforms.
+                    Users can deploy the Chrome extension for real-time Gmail monitoring or use the built-in web analysis mode for
+                    manual scanning and dashboard tracking.
+                </p>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h4 mb-3">🔧 Chrome Extension Deployment (Gmail)</h2>
+                <ol class="mb-3">
+                    <li>Start the backend server: <code>python app.py</code></li>
+                    <li>Open Chrome and navigate to: <code>chrome://extensions</code></li>
+                    <li>Enable <strong>Developer Mode</strong> (top-right corner).</li>
+                    <li>Click <strong>Load Unpacked</strong>.</li>
+                    <li>Select the folder: <code>gmail_extension</code></li>
+                    <li>Open Gmail: <code>https://mail.google.com</code></li>
+                    <li>Open any email and confirm the PhishGuard detection banner appears.</li>
+                </ol>
+                <div class="alert alert-success mb-0">
+                    <p class="mb-2">✔ Once activated, the system automatically:</p>
+                    <ul class="mb-0">
+                        <li>Analyzes opened emails in real time</li>
+                        <li>Displays risk percentage</li>
+                        <li>Shows attack classification</li>
+                        <li>Provides confidence score</li>
+                        <li>Logs detections to dashboard</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h4 mb-3">🌐 Web Analysis Mode</h2>
+                <p>If you prefer not to install the browser extension, you can manually analyze email content using the Home page.</p>
+                <ol class="mb-3">
+                    <li>Copy email content.</li>
+                    <li>Paste it into the analysis panel.</li>
+                    <li>Click <strong>Analyze Email</strong>.</li>
+                    <li>Review multi-layer threat breakdown.</li>
+                </ol>
+                <p class="mb-0">
+                    This mode uses the same AI-driven multi-layer detection engine, including machine learning classification, behavioral analysis,
+                    URL intelligence, and explainable AI insights.
+                </p>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h4 mb-3">📊 Threat Monitoring Dashboard</h2>
+                <p>All analyzed emails are logged and visualized in the Dashboard section.</p>
+                <ul class="mb-0">
+                    <li>Risk evolution over time</li>
+                    <li>Most common phishing keywords</li>
+                    <li>Psychological manipulation radar</li>
+                    <li>Attack type distribution</li>
+                    <li>High-risk email trends</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

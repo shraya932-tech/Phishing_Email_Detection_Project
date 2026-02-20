@@ -1,0 +1,333 @@
+================================================================================
+GMAIL EXTENSION - SETUP & DEPLOYMENT GUIDE
+================================================================================
+
+PROJECT: Phishing Email Detection System - Gmail Chrome Extension
+VERSION: 1.0
+CREATED: 2024
+
+================================================================================
+OVERVIEW
+================================================================================
+
+The Gmail Extension integrates the phishing detection system directly into
+your Gmail inbox. It provides:
+
+✓ One-click email analysis in Gmail
+✓ Real-time phishing detection
+✓ Risk scoring and detailed warnings
+✓ Analysis history and statistics
+✓ Configurable API endpoint
+
+================================================================================
+FILES INCLUDED
+================================================================================
+
+gmail_extension_manifest.json
+  - Chrome Extension manifest (version 3)
+  - Defines extension configuration, permissions, scripts
+  - MUST be present in extension folder
+
+gmail_extension_content.js
+  - Injects detection button into Gmail UI
+  - Extracts email content
+  - Displays analysis results
+  - Handles user interactions
+
+gmail_extension_background.js
+  - Background service worker
+  - Handles API communication
+  - Logs analysis history
+  - Manages extension settings
+
+gmail_extension_popup.html
+  - Extension popup UI
+  - Displays analysis results
+  - Settings management
+  - Statistics display
+
+gmail_extension_popup_script.js
+  - JavaScript for popup functionality
+  - Handles user settings
+  - Loads statistics
+  - Manages analysis display
+
+gmail_extension_popup_styles.css
+  - Styling for popup UI
+  - Responsive design
+  - Modern gradient theme
+
+================================================================================
+INSTALLATION INSTRUCTIONS
+================================================================================
+
+STEP 1: Prepare the Extension Folder
+-------------------------------------
+1. Create a folder on your computer:
+   C:\PhishingDetector\Gmail\
+
+2. Copy all 6 files into this folder:
+   - gmail_extension_manifest.json
+   - gmail_extension_content.js
+   - gmail_extension_background.js
+   - gmail_extension_popup.html
+   - gmail_extension_popup_script.js
+   - gmail_extension_popup_styles.css
+
+STEP 2: Install in Chrome/Edge
+-------------------------------
+1. Open Chrome or Edge browser
+2. Go to: chrome://extensions/ (Chrome) or edge://extensions/ (Edge)
+3. Enable "Developer mode" (toggle in top-right corner)
+4. Click "Load unpacked"
+5. Navigate to your C:\PhishingDetector\Gmail\ folder
+6. Select the folder and click "Select Folder"
+
+EXPECTED RESULT:
+   ✓ Extension appears in extensions list
+   ✓ Icon appears in toolbar
+   ✓ Shows "Phishing Detector" in extensions menu
+
+STEP 3: Configure API Server
+-----------------------------
+1. Click the extension icon in toolbar
+2. A popup window appears
+3. Verify API Server field shows:
+   http://127.0.0.1:5000/api/analyze-email
+4. If different, update it to match your Flask server
+5. Click "Save Settings"
+
+STEP 4: Start the Detection Backend
+-----------------------------------
+Before using the extension, start the Flask server:
+
+Windows (PowerShell):
+  1. Open PowerShell
+  2. Navigate to project folder
+  3. Run: python app.py
+  4. Watch for message: "Access the application at: http://127.0.0.1:5000"
+
+Windows (Batch):
+  1. Use provided run_server.bat script
+  2. Double-click to start server
+
+STEP 5: Test the Extension
+---------------------------
+1. Go to Gmail: https://mail.google.com
+2. Open any email
+3. Look for blue button: "🔍 Analyze for Phishing"
+4. Click the button
+5. Extension sends email to backend for analysis
+6. Results appear in popup notification
+
+================================================================================
+HOW TO USE
+================================================================================
+
+ANALYZING AN EMAIL
+------------------
+1. Open any email in Gmail
+2. Look for button at top: "🔍 Analyze for Phishing"
+3. Click the button
+4. Wait for analysis (1-3 seconds)
+5. Results appear as popup notification:
+   
+   GREEN (✅ LEGITIMATE):
+   - Email is likely legitimate
+   - Safe to interact with
+   
+   RED (⚠️ PHISHING DETECTED):
+   - Email shows phishing indicators
+   - DO NOT click links
+   - DO NOT download attachments
+   - Consider reporting to Gmail
+
+VIEWING STATISTICS
+------------------
+1. Click extension icon in toolbar
+2. Scroll to "Statistics" section
+3. See:
+   - Total emails analyzed
+   - Phishing emails detected
+   - Detection rate
+
+CHANGING SETTINGS
+-----------------
+1. Click extension icon
+2. Modify settings:
+   - API Server URL: Change if running on different computer
+   - Auto-analyze: Experimental feature (will analyze all emails)
+3. Click "Save Settings"
+4. Settings saved to browser storage
+
+UNDERSTANDING RESULTS
+---------------------
+
+Analysis Results Display:
+  ML Confidence: Machine learning model prediction (0-100%)
+  Rule Score: Rule-based detection (0-100%)
+  Combined Score: Weighted average of both methods
+  
+Interpretation:
+  Score < 30%: Very likely LEGITIMATE
+  Score 30-70%: UNCLEAR (review carefully)
+  Score > 70%: Very likely PHISHING
+
+Warnings:
+  "Found suspicious keywords: ..." - Phishing language detected
+  "Contains X URL(s)" - Email has external links
+  "Excessive exclamation marks" - Urgency tactics detected
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+PROBLEM: Extension icon doesn't appear in toolbar
+SOLUTION:
+  1. Open chrome://extensions/
+  2. Verify extension is listed and enabled (toggle ON)
+  3. Pin extension: Click puzzle icon → Pin this extension
+  4. Icon should now appear in toolbar
+
+PROBLEM: "Failed to analyze email" error
+SOLUTION:
+  1. Check if Flask server is running
+  2. In PowerShell, should see: "Running on http://127.0.0.1:5000"
+  3. Open http://127.0.0.1:5000 in browser
+  4. Should see web interface
+  5. If not, run: python app.py
+  6. Verify model is trained: run train_model.py
+
+PROBLEM: Button doesn't appear in Gmail
+SOLUTION:
+  1. Refresh Gmail page (F5 or Ctrl+R)
+  2. Open an email
+  3. Button should appear at top of email
+  4. If still missing:
+     - Check browser console (F12 > Console)
+     - Look for error messages
+     - Verify extension is enabled
+
+PROBLEM: "Analysis error" or "Connection failed"
+SOLUTION:
+  1. Check Flask server is running
+  2. Verify API URL in extension settings
+  3. Default should be: http://127.0.0.1:5000/api/analyze-email
+  4. If on different machine:
+     - Replace 127.0.0.1 with actual server IP
+     - Example: http://192.168.1.100:5000/api/analyze-email
+     - Click "Save Settings"
+
+PROBLEM: Model not trained
+SOLUTION:
+  1. Open PowerShell in project folder
+  2. Run: python train_model.py
+  3. Wait for completion (should show "Model training complete!")
+  4. Try extension again
+
+PROBLEM: Extension in Development Mode warning
+SOLUTION:
+  This is normal. To remove the warning:
+  1. Visit Chrome Web Store (requires uploading extension)
+  2. OR ignore the warning (it's just a notification)
+  3. Extension works perfectly in development mode
+
+================================================================================
+ADVANCED CONFIGURATION
+================================================================================
+
+RUNNING ON DIFFERENT COMPUTER
+------------------------------
+If Flask server is on a different machine:
+
+1. Start Flask server on that machine:
+   python app.py
+
+2. Check server IP (on that machine):
+   - Windows: Open PowerShell, run: ipconfig
+   - Note the IPv4 address (e.g., 192.168.1.100)
+
+3. On client machine with extension:
+   - Click extension icon
+   - Change API URL to: http://192.168.1.100:5000/api/analyze-email
+   - Click Save Settings
+
+4. Make sure firewall allows port 5000 on server machine
+
+DISABLING EXTENSION
+-------------------
+1. Open chrome://extensions/
+2. Toggle the extension OFF
+3. OR click trash icon to uninstall
+
+AUTO-ANALYZE FEATURE (Experimental)
+------------------------------------
+1. Click extension icon
+2. Check "Auto-analyze emails"
+3. Click Save Settings
+4. Extension will attempt to auto-analyze all emails
+5. Note: This is experimental and may impact performance
+
+================================================================================
+SECURITY CONSIDERATIONS
+================================================================================
+
+DATA PRIVACY
+-----------
+✓ Email content is sent to local Flask server (127.0.0.1:5000)
+✓ Emails NOT sent to external services
+✓ Analysis results stored locally in browser storage
+✓ No cloud storage or remote logging
+
+API ENDPOINT
+-----------
+✓ Uses localhost by default (secure)
+✓ Only accessible from your machine
+✓ HTTPS recommended if sharing server across network
+
+CREDENTIALS
+-----------
+✓ Extension doesn't require Gmail login
+✓ Works with existing Gmail authentication
+✓ No stored credentials in extension
+
+================================================================================
+SUPPORT & DOCUMENTATION
+================================================================================
+
+For issues or questions:
+
+1. Check browser console for errors:
+   Press F12 > Console tab
+   Look for red error messages
+
+2. Review Flask server logs:
+   Look at terminal/PowerShell where Flask is running
+   Error messages may indicate the issue
+
+3. Verify installation:
+   - Extension listed in chrome://extensions/
+   - All 6 files present in folder
+   - Flask server running on port 5000
+
+4. Test email analysis:
+   - Open http://127.0.0.1:5000 in browser
+   - Should see web interface
+   - Use web interface to test detection
+   - If works, extension should work too
+
+================================================================================
+VERSION HISTORY
+================================================================================
+
+v1.0 (2024)
+- Initial release
+- Gmail integration with content script
+- Background service worker for API communication
+- Popup UI with settings and statistics
+- Real-time email analysis
+- Risk scoring and warnings
+
+================================================================================
+END OF GUIDE
+================================================================================

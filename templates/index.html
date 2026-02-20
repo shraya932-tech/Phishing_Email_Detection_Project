@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Phishing Email Detector</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">PhishGuard</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link active" href="/">Home</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/setup">Usage Guide</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="text-center mb-4">
+            <h1>AI Phishing Email Detector</h1>
+            <p class="lead">Enterprise multi-layer phishing analysis</p>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <form id="analyze-form" action="/predict" method="POST" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="sender" class="form-label fw-bold">Sender (optional)</label>
+                        <input id="sender" name="sender" type="text" class="form-control" value="{{ sender_value or '' }}" placeholder="alerts@company.com">
+                    </div>
+                    <div class="mb-3">
+                        <label for="email" class="form-label fw-bold">Paste Email Content</label>
+                        <textarea class="form-control" id="email" name="email" rows="8" placeholder="Paste suspicious email text...">{{ request.form.get('email', '') }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="manual_url" class="form-label fw-bold">Manual URL (optional)</label>
+                        <input type="url" id="manual_url" name="manual_url" class="form-control" placeholder="Optional: Enter URL for analysis" value="{{ manual_url_value or request.form.get('manual_url', '') }}">
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="enable_translation"
+                                    name="enable_translation" {{ 'checked' if request.form.get('enable_translation') else '' }}>
+                                <label class="form-check-label" for="enable_translation">Enable Translation</label>
+                            </div>
+                            <div id="translation-options" class="mt-2" style="display:none;">
+                                <label for="target_language" class="form-label mb-1">Target Language</label>
+                                <select class="form-select" id="target_language" name="target_language">
+                                    {% for code, name in translation_languages.items() %}
+                                    <option value="{{ code }}" {{ 'selected' if selected_target_language == code else '' }}>
+                                        {{ name }} ({{ code }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="enable_image"
+                                    name="enable_image" {{ 'checked' if request.form.get('enable_image') else '' }}>
+                                <label class="form-check-label" for="enable_image">Enable Image Analysis (OCR)</label>
+                            </div>
+                            <div id="image-options" class="mt-2" style="display:none;">
+                                <label for="image_file" class="form-label mb-1">Upload Image</label>
+                                <input class="form-control" type="file" id="image_file" name="image_file" accept="image/*">
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 py-2">Analyze Email</button>
+                    <div id="loading-state" class="text-center mt-3" style="display:none;">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mb-0 mt-2">Processing advanced security checks...</p>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {% if prediction %}
+        <div class="card shadow-sm border-0 mt-4">
+            <div class="card-body p-4 {{ 'bg-danger-subtle' if prediction.is_phishing else 'bg-success-subtle' }}">
+                <h3 class="{{ 'text-danger' if prediction.is_phishing else 'text-success' }}">{{ prediction.result }}</h3>
+                <span class="badge {{ 'bg-danger' if prediction.is_phishing else 'bg-success' }} mb-3">
+                    {{ prediction.final_risk_level }} Risk
+                </span>
+
+                <div class="row g-3 mt-1">
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <small>Email Risk Score</small>
+                            <div>{{ prediction.email_risk_score if prediction.email_risk_score is defined else prediction.ml_probability }}</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <small>URL Risk Score</small>
+                            <div>{{ prediction.url_risk_score if prediction.url_risk_score is defined else ((prediction.url_analysis.url_risk_score * 100)|round(2)) }}%</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <small>Final Combined Score</small>
+                            <div>{{ prediction.final_risk }}%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <small>Image Risk Score</small>
+                            <div>{{ prediction.ocr_risk_score if prediction.ocr_risk_score is defined else ("%.2f"|format(prediction.image_risk_contribution or 0)) }}%</div>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="metric-card">
+                            <small>Final Classification</small>
+                            <div>{{ prediction.final_classification or prediction.final_risk_level }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mt-4 g-3">
+                    <div class="col-lg-4">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5>Risk Meter</h5>
+                                <canvas id="riskGauge" height="220"></canvas>
+                                <p class="mb-0 mt-2"><strong>Attack Type:</strong> {{ prediction.attack_type }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-8">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5>Suspicious Keywords</h5>
+                                {% if prediction.warnings %}
+                                <ul>
+                                    {% for warning in prediction.warnings %}
+                                    <li>{{ warning }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% else %}
+                                <p class="mb-0">No high-confidence suspicious keyword warnings found.</p>
+                                {% endif %}
+                                <div id="highlightText" class="mt-3 p-3 bg-light rounded" data-keywords='{{ prediction.highlight_keywords | tojson }}'>{{ request.form.get('email', '') }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mt-3 g-3">
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5>URL Risk Analysis</h5>
+                                <p><strong>URL Risk Score:</strong> {{ prediction.url_risk_score if prediction.url_risk_score is defined else ((prediction.url_analysis.url_risk_score * 100)|round(2)) }}%</p>
+                                <p><strong>Suspicious URL Detected:</strong> {{ 'Yes' if prediction.url_analysis.suspicious_urls else 'No' }}</p>
+                                <p><strong>Manual URL:</strong> {{ prediction.url_analysis.manual_url or prediction.manual_url_input or 'Not provided' }}</p>
+                                {% if prediction.url_analysis.manual_url_error %}
+                                <p class="text-danger"><strong>Manual URL Note:</strong> {{ prediction.url_analysis.manual_url_error }}</p>
+                                {% endif %}
+                                <p class="mb-1"><strong>Extracted URLs:</strong></p>
+                                <ul class="small mb-0">
+                                    {% if prediction.url_analysis.url_details %}
+                                    {% for url_item in prediction.url_analysis.url_details %}
+                                    <li>{{ url_item.url }} ({{ url_item.score_percent if url_item.score_percent is defined else ((url_item.score * 100)|round(1)) }}%)</li>
+                                    {% endfor %}
+                                    {% else %}
+                                    <li>No URLs detected.</li>
+                                    {% endif %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5>Brand Impersonation</h5>
+                                <p><strong>Sender Domain:</strong> {{ prediction.sender_domain or 'Unknown' }}</p>
+                                {% if prediction.brand_analysis.flagged_impersonations %}
+                                <ul class="mb-0">
+                                    {% for item in prediction.brand_analysis.flagged_impersonations %}
+                                    <li>Impersonated Brand: {{ item.brand }} (Risk Flag: Yes)</li>
+                                    {% endfor %}
+                                </ul>
+                                {% else %}
+                                <p class="mb-0">No brand impersonation mismatch detected.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mt-3 g-3">
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5>Psychological Manipulation</h5>
+                                <p><strong>Psychological Risk Score:</strong> {{ (prediction.psych_analysis.psychological_score * 100)|round(2) }}% ({{ prediction.psych_analysis.psychological_level }})</p>
+                                <p class="mb-1"><strong>Trigger Categories:</strong></p>
+                                <ul class="mb-0">
+                                    {% for category, hits in prediction.psych_analysis.trigger_categories.items() %}
+                                    <li>{{ category }}: {{ hits|join(', ') }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5>Readability & Writing Pattern</h5>
+                                <p><strong>Readability Score:</strong> {{ prediction.writing_analysis.readability_score if prediction.writing_analysis.readability_score is not none else 'N/A' }}</p>
+                                <p><strong>Exclamation Count:</strong> {{ prediction.writing_analysis.exclamation_count }}</p>
+                                <p><strong>Capital Letter Ratio:</strong> {{ (prediction.writing_analysis.capital_ratio * 100)|round(1) }}%</p>
+                                <p class="mb-0"><strong>Grammar Pattern Risk:</strong> {{ (prediction.writing_analysis.grammar_pattern_risk * 100)|round(2) }}%</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if prediction.translation_enabled %}
+                <div class="card mt-3">
+                    <div class="card-body">
+                        <h5>Translation Result</h5>
+                        <p><strong>Detected Language:</strong> {{ prediction.detected_language or 'Unknown' }}</p>
+                        <p><strong>Target Language:</strong> {{ prediction.target_language_name }} ({{ prediction.target_language }})</p>
+                        {% if prediction.translation_error %}
+                        <p class="text-danger"><strong>Translation Error:</strong> {{ prediction.translation_error }}</p>
+                        {% endif %}
+                        <div class="p-3 bg-light rounded">{{ prediction.translated_text or 'No translated text available.' }}</div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if prediction.image_enabled %}
+                <div class="card mt-3">
+                    <div class="card-body">
+                        <h5>Image Threat Intelligence</h5>
+                        {% if prediction.image_error %}
+                        <p class="text-danger"><strong>Image Error:</strong> {{ prediction.image_error }}</p>
+                        {% endif %}
+                        <p><strong>Extracted Text:</strong></p>
+                        <div class="p-3 bg-light rounded mb-2">{{ prediction.extracted_image_text or 'No text extracted from image.' }}</div>
+                        <p><strong>QR Code Result:</strong> {{ prediction.image_threat_intel.qr_data if prediction.image_threat_intel and prediction.image_threat_intel.qr_data else 'No QR content detected' }}</p>
+                        <p><strong>Brand Impersonation Result:</strong>
+                            {% if prediction.image_threat_intel and prediction.image_threat_intel.logo_impersonation_detected %}
+                            Possible Brand Impersonation ({{ prediction.image_threat_intel.logo_match or 'Unknown' }})
+                            {% else %}
+                            No logo impersonation detected
+                            {% endif %}
+                        </p>
+                        <p><strong>Detected Image Threats:</strong>
+                            {% if prediction.image_threat_intel and prediction.image_threat_intel.detected_threats %}
+                            {{ prediction.image_threat_intel.detected_threats|join(', ') }}
+                            {% else %}
+                            None
+                            {% endif %}
+                        </p>
+                        <p><strong>Image Risk Score:</strong> {{ "%.2f"|format(prediction.image_risk_contribution or 0) }}%</p>
+                        <p class="mb-0"><strong>Final Combined Risk Impact:</strong> {{ "%.2f"|format((prediction.image_risk_contribution or 0) * 0.10) }} points</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            const translationToggle = document.getElementById("enable_translation");
+            const imageToggle = document.getElementById("enable_image");
+            const translationOptions = document.getElementById("translation-options");
+            const imageOptions = document.getElementById("image-options");
+            const form = document.getElementById("analyze-form");
+            const loadingState = document.getElementById("loading-state");
+
+            function syncToggleSections() {
+                translationOptions.style.display = translationToggle.checked ? "block" : "none";
+                imageOptions.style.display = imageToggle.checked ? "block" : "none";
+            }
+
+            translationToggle.addEventListener("change", syncToggleSections);
+            imageToggle.addEventListener("change", syncToggleSections);
+            form.addEventListener("submit", function () {
+                loadingState.style.display = "block";
+            });
+            syncToggleSections();
+        })();
+
+        (function () {
+            const source = document.getElementById("highlightText");
+            if (!source) return;
+            let content = source.innerText;
+            const keywords = JSON.parse(source.dataset.keywords || "[]")
+                .filter(Boolean)
+                .map(k => String(k).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+            if (!keywords.length) return;
+            const pattern = new RegExp(`\\b(${keywords.join("|")})\\b`, "gi");
+            source.innerHTML = content.replace(pattern, '<span class="danger-word">$1</span>');
+        })();
+
+        (function () {
+            const gauge = document.getElementById("riskGauge");
+            if (!gauge) return;
+            const risk = {{ prediction.final_risk if prediction else 0 }};
+            const ctx = gauge.getContext("2d");
+            new Chart(ctx, {
+                type: "doughnut",
+                data: {
+                    labels: ["Risk", "Remaining"],
+                    datasets: [{
+                        data: [risk, Math.max(0, 100 - risk)],
+                        backgroundColor: ["#dc3545", "#e9ecef"],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    cutout: "72%",
+                    plugins: { legend: { display: false } }
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+flask>=2.0.0
+numpy
+pandas
+scikit-learn
+nltk
+googletrans==4.0.0-rc1
+textblob
+pillow
+requests
+easyocr
+opencv-python
+imagehash
+pyzbar
+langdetect
+deep-translator
+flask-cors
+textstat

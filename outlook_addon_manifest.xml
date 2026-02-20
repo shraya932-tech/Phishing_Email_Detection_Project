@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Outlook Add-in Manifest for Phishing Email Detection
+Deploy to: https://yourserver.com/phishing-addon.xml
+-->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:type="MailApp">
+  <Id>12345678-1234-1234-1234-123456789012</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Phishing Email Detector</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Phishing Email Detector"/>
+  <Description DefaultValue="Advanced AI-powered detection of phishing emails in real-time"/>
+  <Hosts>
+    <Host xsi:type="MailHost">
+      <DesktopFormFactor>
+        <FunctionFile resid="functionfile"/>
+        <ExtensionPoint xsi:type="MessageReadCommandSurface">
+          <OfficeTab id="TabDefault">
+            <Group id="msgReadGroup">
+              <Label resid="groupLabel"/>
+              <Control xsi:type="Button" id="msgReadFunctionButton">
+                <Label resid="funcReadButtonLabel"/>
+                <Supertip>
+                  <Title resid="funcReadSuperTipTitle"/>
+                  <Description resid="funcReadSuperTipDescription"/>
+                </Supertip>
+                <Action xsi:type="ExecuteFunction">
+                  <FunctionName>analyzeCurrentMessage</FunctionName>
+                </Action>
+              </Control>
+            </Group>
+          </OfficeTab>
+        </ExtensionPoint>
+      </DesktopFormFactor>
+    </Host>
+  </Hosts>
+  <Resources>
+    <bt:Images>
+      <bt:Image id="icon16" DefaultValue="https://yourserver.com/images/icon-16.png"/>
+      <bt:Image id="icon32" DefaultValue="https://yourserver.com/images/icon-32.png"/>
+      <bt:Image id="icon80" DefaultValue="https://yourserver.com/images/icon-80.png"/>
+    </bt:Images>
+    <bt:Urls>
+      <bt:Url id="functionfile" DefaultValue="https://yourserver.com/taskpane.html"/>
+    </bt:Urls>
+    <bt:ShortStrings>
+      <bt:String id="groupLabel" DefaultValue="Phishing Detection"/>
+      <bt:String id="funcReadButtonLabel" DefaultValue="Analyze Email"/>
+      <bt:String id="funcReadSuperTipTitle" DefaultValue="Phishing Email Detector"/>
+    </bt:ShortStrings>
+    <bt:LongStrings>
+      <bt:String id="funcReadSuperTipDescription" 
+        DefaultValue="Analyzes the current email for phishing indicators using AI-powered detection"/>
+    </bt:LongStrings>
+  </Resources>
+</OfficeApp>

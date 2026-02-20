@@ -1,0 +1,14 @@
+body{font-family:Segoe UI,Arial,sans-serif;background:#fff;color:#222;padding:12px}
+.container{max-width:320px}
+h2{margin:0 0 12px}
+.banner{padding:10px;border-radius:4px;margin-bottom:8px;color:#fff}
+.banner.hidden{display:none}
+.spinner{margin-top:8px}
+.spinner.hidden{display:none}
+#scanBtn{background:#0067b8;color:#fff;border:none;padding:8px 12px;border-radius:4px;cursor:pointer}
+#scanBtn:disabled{opacity:0.6}
+.warnings{margin-top:10px;font-size:12px;color:#333}
+.risk-low{background:#2ecc71}
+.risk-medium{background:#f1c40f}
+.risk-high{background:#e74c3c}
+.risk-critical{background:#c0392b}

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plugin Simulation & Downloads</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        .risk-banner {
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 5px;
+            font-weight: bold;
+            display: none;
+        }
+
+        .risk-high {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .risk-safe {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">🛡️ PhishGuard</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/setup">Usage Guide</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+    <div class="container mt-5">
+        <h1 class="text-center mb-5">Plugin Simulation & Downloads</h1>
+
+        <!-- Plugin Simulation Section -->
+        <div class="card mb-5">
+            <div class="card-header bg-primary text-white">
+                <h3>Plugin Simulation</h3>
+            </div>
+            <div class="card-body">
+                <p>Test how the plugin behaves inside an email client like Outlook or Gmail.</p>
+                <div class="mb-3">
+                    <label for="email-content" class="form-label">Email Content</label>
+                    <textarea class="form-control" id="email-content" rows="6"
+                        placeholder="Paste email content here to simulate scanning..."></textarea>
+                </div>
+                <button id="analyze-btn" class="btn btn-primary">Analyze Email</button>
+
+                <div id="risk-banner" class="risk-banner">
+                    <span id="risk-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <hr>
+
+        <!-- Download Section -->
+        <h2 class="mt-5">Download Plugins</h2>
+        <p>Select and download the plugins you need for your email client:</p>
+
+        <div class="row">
+            {% for plugin_name, files in plugins.items() %}
+            <div class="col-md-4 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">{{ plugin_name }}</h5>
+                        <ul class="list-unstyled">
+                            {% for file in files %}
+                            <li><a href="/download-plugin/{{ file }}" download class="text-decoration-none">⬇️ {{ file
+                                    }}</a></li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="text-center mt-4">
+            <a href="/" class="btn btn-secondary">Back to Home</a>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('analyze-btn').addEventListener('click', async function () {
+            const emailContent = document.getElementById('email-content').value;
+            const banner = document.getElementById('risk-banner');
+            const message = document.getElementById('risk-message');
+
+            if (!emailContent.trim()) {
+                alert("Please enter email content.");
+                return;
+            }
+
+            // Reset banner
+            banner.style.display = 'none';
+            banner.className = 'risk-banner';
+            document.getElementById('analyze-btn').disabled = true;
+            document.getElementById('analyze-btn').textContent = "Analyzing...";
+
+            try {
+                const response = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: emailContent })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                } else {
+                    banner.style.display = 'block';
+                    if (data.prediction === 'PHISHING') {
+                        banner.classList.add('risk-high');
+                        message.textContent = `⚠️ PHISHING DETECTED (Confidence: ${(data.confidence * 100).toFixed(1)}%)`;
+                    } else {
+                        banner.classList.add('risk-safe');
+                        message.textContent = `✅ LEGITIMATE EMAIL (Confidence: ${(data.confidence * 100).toFixed(1)}%)`;
+                    }
+                }
+            } catch (err) {
+                alert('Failed to connect to API.');
+                console.error(err);
+            } finally {
+                document.getElementById('analyze-btn').disabled = false;
+                document.getElementById('analyze-btn').textContent = "Analyze Email";
+            }
+        });
+    </script>
+</body>
+
+</html>

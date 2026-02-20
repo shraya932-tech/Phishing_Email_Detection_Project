@@ -1,0 +1,51 @@
+Quick Start — Phishing Email Detection Project
+
+1) Create & activate virtual environment (recommended):
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1   # PowerShell on Windows
+   source .venv/bin/activate        # macOS / Linux
+
+2) Install dependencies:
+   pip install -r requirements.txt
+
+3) Train the model (generates model/phishing_model.pkl and model/vectorizer.pkl):
+   python train_model.py
+
+4) Run the web server (Flask):
+   python app.py
+   Open http://127.0.0.1:5000 in your browser
+
+5) Test the REST API (example):
+   curl -X POST http://127.0.0.1:5000/api/analyze-email -H "Content-Type: application/json" \
+     -d "{\"subject\":\"Test\",\"from\":\"a@b.com\",\"body\":\"Your PayPal account is suspended. Verify now!!! http://phish.example.com\"}"
+
+6) Run automated verification script:
+   python test_features.py
+
+7) Email client plugins:
+   - Outlook add-in: outlook_addon_manifest.xml + outlook_addon.js
+   - Gmail extension: gmail_extension_manifest.json, content/background scripts, popup
+   - Apple Mail plugin: apple_mail_plugin.scpt
+   See respective guide files for integration steps.
+
+8) Troubleshooting:
+   - If you see "numpy.dtype size changed" errors, reinstall compatible numpy and retrain:
+     pip install --force-reinstall "numpy<2" pandas scikit-learn
+     python train_model.py
+   - If model files are missing, run step 3.
+    - For OCR (`pytesseract`) to work you must install Tesseract engine on your OS:
+       Windows: choco install tesseract --version=5.3.0
+       macOS: brew install tesseract
+       Linux (Ubuntu): sudo apt-get install tesseract-ocr
+       After installing system Tesseract, ensure `pytesseract` is installed in Python:
+       pip install pytesseract
+
+9) Where to look in repo:
+   - `app.py` — Flask app and API endpoint
+   - `templates/index.html` — Web UI
+   - `language_support.py` — Language detection/translation
+   - `image_detection.py` — Image analysis
+   - `train_model.py` — Training script
+   - `test_features.py` — Automated feature verification
+
+Contact: If anything fails, paste the `python test_features.py` output here and I'll triage further.

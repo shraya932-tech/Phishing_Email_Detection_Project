@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Detector</title>
+    <link rel="stylesheet" href="popup_styles.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🛡️ Phishing Detector</h1>
+            <p class="version">v1.0</p>
+        </div>
+        
+        <div class="content">
+            <!-- Status Section -->
+            <div id="statusSection" class="section hidden">
+                <h3>Analysis Results</h3>
+                <div id="statusBox" class="status-box">
+                    <p id="statusText">Analyzing...</p>
+                </div>
+                <div id="detailsBox" class="details-box">
+                    <!-- Results will be inserted here -->
+                </div>
+            </div>
+            
+            <!-- Idle State -->
+            <div id="idleSection" class="section">
+                <div class="center-text">
+                    <p>👉 Open an email in Gmail</p>
+                    <p class="small-text">Click the "Analyze for Phishing" button</p>
+                </div>
+            </div>
+            
+            <!-- Settings Section -->
+            <div class="settings-section">
+                <h4>Settings</h4>
+                <div class="setting-item">
+                    <label for="apiUrl">API Server:</label>
+                    <input type="text" id="apiUrl" class="setting-input" 
+                           value="http://127.0.0.1:5000/api/analyze-email" />
+                </div>
+                <div class="setting-item">
+                    <label>
+                        <input type="checkbox" id="autoAnalyze" />
+                        Auto-analyze emails
+                    </label>
+                </div>
+                <button id="saveBtn" class="button-primary">Save Settings</button>
+            </div>
+            
+            <!-- Statistics Section -->
+            <div class="stats-section">
+                <h4>Statistics</h4>
+                <div class="stat-item">
+                    <span>Total Analyzed:</span>
+                    <span id="totalCount">0</span>
+                </div>
+                <div class="stat-item">
+                    <span>Phishing Found:</span>
+                    <span id="phishingCount">0</span>
+                </div>
+            </div>
+            
+            <!-- Links -->
+            <div class="links-section">
+                <a href="https://support.google.com/mail/answer/8253" target="_blank">
+                    Report Phishing to Gmail
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <script src="popup_script.js"></script>
+</body>
+</html>

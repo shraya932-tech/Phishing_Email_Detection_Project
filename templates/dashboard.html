@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Detection Dashboard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">PhishGuard</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="/dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/setup">Usage Guide</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <h1 class="text-center mb-4">Enterprise Phishing Dashboard</h1>
+
+        <div class="row g-3">
+            <div class="col-md-3"><div class="metric-card"><small>Total Emails Scanned</small><div>{{ total }}</div></div></div>
+            <div class="col-md-3"><div class="metric-card"><small>Phishing Count</small><div>{{ phishing_count }}</div></div></div>
+            <div class="col-md-3"><div class="metric-card"><small>Legitimate Count</small><div>{{ legitimate_count }}</div></div></div>
+            <div class="col-md-3"><div class="metric-card"><small>Detection Percentage</small><div>{{ "%.1f"|format(detection_percentage) }}%</div></div></div>
+        </div>
+
+        <div class="row mt-4 g-3">
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-body">
+                        <h5>Risk Trend (Last 10)</h5>
+                        <canvas id="trend-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-body">
+                        <h5>Daily Phishing Trend (14 days)</h5>
+                        <canvas id="daily-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-3 g-3">
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5>Most Common Phishing Keywords</h5>
+                        <ul class="mb-0">
+                            {% for keyword, count in common_keywords %}
+                            <li>{{ keyword }} ({{ count }})</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5>Top Impersonated Brands</h5>
+                        <ul class="mb-0">
+                            {% for brand, count in top_impersonated_brands %}
+                            <li>{{ brand }} ({{ count }})</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-3 g-3">
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5>Psychological Trigger Frequency</h5>
+                        <canvas id="trigger-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5>Attack Type Distribution</h5>
+                        <canvas id="attack-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-4 mb-5">
+            <div class="col-md-12">
+                <h3>Recent Predictions</h3>
+                {% if recent_predictions %}
+                <table class="table table-striped table-hover">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Content Snippet</th>
+                            <th>Result</th>
+                            <th>Risk</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in recent_predictions %}
+                        <tr>
+                            <td>{{ (row['email_text'] or '')[:70] }}...</td>
+                            <td>
+                                {% if row['is_phishing'] %}
+                                <span class="badge bg-danger">Phishing</span>
+                                {% else %}
+                                <span class="badge bg-success">Legitimate</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ "%.1f"|format((row['combined_score'] or 0) * 100) }}%</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="alert alert-info mb-0">No predictions yet.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const trendLabels = {{ trend_labels | tojson }};
+        const trendData = {{ trend_data | tojson }};
+        const dailyLabels = {{ daily_labels | tojson }};
+        const dailyPhishing = {{ daily_phishing | tojson }};
+        const triggerPairs = {{ psychological_trigger_frequency | tojson }};
+        const attackPairs = {{ attack_type_distribution | tojson }};
+
+        const triggerLabels = triggerPairs.map(x => x[0]);
+        const triggerCounts = triggerPairs.map(x => x[1]);
+        const attackLabels = attackPairs.map(x => x[0]);
+        const attackCounts = attackPairs.map(x => x[1]);
+
+        new Chart(document.getElementById('trend-chart').getContext('2d'), {
+            type: 'line',
+            data: { labels: trendLabels, datasets: [{ label: 'Risk Score (%)', data: trendData, borderColor: '#dc3545', fill: false }] },
+            options: { responsive: true, scales: { y: { beginAtZero: true, max: 100 } } }
+        });
+
+        new Chart(document.getElementById('daily-chart').getContext('2d'), {
+            type: 'bar',
+            data: { labels: dailyLabels, datasets: [{ label: 'Phishing Emails', data: dailyPhishing, backgroundColor: '#fd7e14' }] },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+
+        new Chart(document.getElementById('trigger-chart').getContext('2d'), {
+            type: 'bar',
+            data: { labels: triggerLabels, datasets: [{ label: 'Trigger Count', data: triggerCounts, backgroundColor: '#6f42c1' }] },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+
+        new Chart(document.getElementById('attack-chart').getContext('2d'), {
+            type: 'pie',
+            data: { labels: attackLabels, datasets: [{ data: attackCounts, backgroundColor: ['#dc3545', '#fd7e14', '#20c997', '#0d6efd', '#6c757d'] }] },
+            options: { responsive: true }
+        });
+    </script>
+</body>
+</html>

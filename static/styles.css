@@ -1,0 +1,239 @@
+body {
+    background-color: #f8f9fa;
+    font-size: 18px;
+}
+
+.navbar-brand {
+    font-weight: 700;
+}
+
+.card {
+    border: 0;
+    border-radius: 0.75rem;
+}
+
+.metric-card {
+    background: #ffffff;
+    border-radius: 0.75rem;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    padding: 1rem;
+}
+
+.metric-card small {
+    color: #64748b;
+    display: block;
+    margin-bottom: 0.25rem;
+}
+
+.metric-card div {
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.danger-word {
+    background-color: #ffcccc;
+    font-weight: bold;
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+.plugin-shell {
+    margin-bottom: 2rem;
+}
+
+.auto-warning-banner {
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+}
+
+.auto-banner-neutral {
+    background: #eef2f7;
+    border: 1px solid #64748b;
+    color: #334155;
+}
+
+.auto-banner-safe {
+    background: #e8f7ea;
+    border: 1px solid #1f883d;
+    color: #14532d;
+}
+
+.auto-banner-medium {
+    background: #fff8db;
+    border: 1px solid #b7791f;
+    color: #713f12;
+}
+
+.auto-banner-high {
+    background: #ffe8e8;
+    border: 1px solid #c1121f;
+    color: #7f1d1d;
+}
+
+.plugin-header h1 {
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+.plugin-header p {
+    color: #4b5563;
+    margin-bottom: 1rem;
+}
+
+.plugin-toolbar {
+    align-items: center;
+    background: #fff;
+    border-radius: 0.75rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+}
+
+.plugin-layout {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 1.2fr 0.8fr;
+}
+
+.plugin-input {
+    font-size: 1rem;
+}
+
+.readonly-field {
+    background: #f8fafc !important;
+    color: #334155;
+}
+
+.section-title {
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+}
+
+.risk-banner {
+    align-items: flex-start;
+    border-radius: 0.75rem;
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 1rem;
+}
+
+.risk-icon {
+    border-radius: 50%;
+    display: inline-flex;
+    font-weight: 700;
+    height: 2rem;
+    justify-content: center;
+    line-height: 2rem;
+    text-align: center;
+    width: 2rem;
+}
+
+.risk-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.risk-meta {
+    font-size: 1rem;
+    margin-top: 0.25rem;
+}
+
+.risk-explanation {
+    font-size: 1rem;
+    margin-top: 0.4rem;
+}
+
+.risk-safe {
+    background: #e8f7ea;
+    border: 1px solid #1f883d;
+    color: #14532d;
+}
+
+.risk-safe .risk-icon {
+    background: #1f883d;
+    color: #fff;
+}
+
+.risk-medium {
+    background: #fff8db;
+    border: 1px solid #b7791f;
+    color: #713f12;
+}
+
+.risk-medium .risk-icon {
+    background: #ca8a04;
+    color: #fff;
+}
+
+.risk-high {
+    background: #ffe8e8;
+    border: 1px solid #c1121f;
+    color: #7f1d1d;
+}
+
+.risk-high .risk-icon {
+    background: #c1121f;
+    color: #fff;
+}
+
+.risk-neutral {
+    background: #eef2f7;
+    border: 1px solid #64748b;
+    color: #334155;
+}
+
+.risk-neutral .risk-icon {
+    background: #64748b;
+    color: #fff;
+}
+
+.risk-score-block {
+    background: #f1f5f9;
+    border-radius: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 1rem;
+}
+
+.score-label {
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
+.score-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0;
+}
+
+.keyword-block {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.75rem;
+    padding: 1rem;
+}
+
+.keyword-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.keyword-list {
+    margin: 0.75rem 0 0 1rem;
+}
+
+.keyword-list li {
+    margin-bottom: 0.4rem;
+}
+
+@media (max-width: 992px) {
+    .plugin-layout {
+        grid-template-columns: 1fr;
+    }
+}
