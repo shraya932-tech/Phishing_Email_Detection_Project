@@ -81,7 +81,6 @@ For macOS Mail.app integration
    */
   function analyzeEmail(emailData) {
     // Show status message
-    console.log('Analyzing email from: ' + emailData.from);
     
     // Create fetch request
     const options = {
@@ -184,7 +183,6 @@ For macOS Mail.app integration
     };
     
     // In real implementation, save to file or local storage
-    console.log('Analysis logged:', logEntry);
   }
   
   /**
@@ -195,7 +193,6 @@ For macOS Mail.app integration
     if (typeof alert !== 'undefined') {
       alert(message);
     } else {
-      console.log(message);
     }
   }
   
@@ -208,3 +205,4 @@ For macOS Mail.app integration
     };
   }
 </script>
+

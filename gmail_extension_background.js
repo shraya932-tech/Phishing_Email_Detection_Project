@@ -5,7 +5,6 @@ Handles extension lifecycle and optional background monitoring
 
 // Initialize extension
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('Phishing Detector Extension installed');
   
   // Set default settings
   chrome.storage.local.set({
@@ -18,7 +17,6 @@ chrome.runtime.onInstalled.addListener(() => {
 
 // Listen for messages from content script or popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log('Message received:', request);
   
   if (request.action === 'analyzeEmail') {
     handleEmailAnalysis(request.data, sendResponse);
@@ -88,3 +86,4 @@ function logAnalysis(emailData, result) {
 
 // Optional: Monitor for new emails (if Gmail allows)
 // This would require gmail.addOnMessageModifiedListener() or similar
+

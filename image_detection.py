@@ -7,12 +7,46 @@ import os
 import re
 import hashlib
 from urllib.parse import urlparse
+import ipaddress
+import socket
 import requests
 from PIL import Image
 from io import BytesIO
-from email.mime.image import MIMEImage
-from email.mime.multipart import MIMEMultipart
-import json
+
+ALLOW_REMOTE_IMAGE_FETCH = str(os.environ.get("ALLOW_REMOTE_IMAGE_FETCH", "false")).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _is_public_http_url(url):
+    try:
+        parsed = urlparse((url or "").strip())
+        if parsed.scheme not in {"http", "https"}:
+            return False
+        host = (parsed.hostname or "").strip()
+        if not host or host.lower() == "localhost":
+            return False
+
+        addresses = []
+        try:
+            addresses.append(ipaddress.ip_address(host))
+        except ValueError:
+            infos = socket.getaddrinfo(host, None)
+            addresses.extend(ipaddress.ip_address(item[4][0]) for item in infos if item and item[4])
+
+        if not addresses:
+            return False
+        for addr in addresses:
+            if (
+                addr.is_private
+                or addr.is_loopback
+                or addr.is_link_local
+                or addr.is_multicast
+                or addr.is_reserved
+                or addr.is_unspecified
+            ):
+                return False
+        return True
+    except Exception:
+        return False
 
 class ImagePhishingDetector:
     """Detect phishing through image analysis"""
@@ -84,10 +118,13 @@ class ImagePhishingDetector:
     def download_image(self, url, timeout=5):
         """Safely download image from URL"""
         try:
-            response = requests.get(url, timeout=timeout, verify=True)
-            if response.status_code == 200:
+            if not ALLOW_REMOTE_IMAGE_FETCH or not _is_public_http_url(url):
+                return None
+            response = requests.get(url, timeout=timeout, verify=True, allow_redirects=False)
+            content_type = (response.headers.get("Content-Type") or "").lower()
+            if response.status_code == 200 and content_type.startswith("image/"):
                 return Image.open(BytesIO(response.content))
-        except Exception as e:
+        except Exception:
             return None
     
     def analyze_image(self, image):
@@ -210,24 +247,4 @@ class ImagePhishingDetector:
         return min(1.0, score)
 
 
-# Example usage
-if __name__ == '__main__':
-    detector = ImagePhishingDetector()
-    
-    # Test email with suspected phishing
-    test_email = """
-    <html>
-    <body>
-    <img src="https://example.com/fake_paypal_logo.jpg" alt="PayPal">
-    <p>Click here to verify your PayPal account</p>
-    </body>
-    </html>
-    """
-    
-    results = detector.analyze_email_images(test_email)
-    risk_score = detector.get_image_risk_score(results)
-    
-    print(f"Total Images: {results['total_images']}")
-    print(f"Suspicious Images: {results['suspicious_images']}")
-    print(f"Impersonated Brands: {results['impersonated_brands']}")
-    print(f"Image Risk Score: {risk_score:.2f}")
+

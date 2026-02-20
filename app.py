@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for, abort, g
+from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for, g
 from flask_cors import CORS
 import pickle
 import json
@@ -9,7 +9,7 @@ import sys
 import subprocess
 import sqlite3
 import tempfile
-import traceback
+import time
 from collections import Counter
 
 try:
@@ -55,19 +55,60 @@ except ImportError:
 # new utils
 try:
     from utils.image_analysis import analyze_images
-    from utils.language_detection import detect_language, is_supported
+    from utils.language_detection import detect_language
     from utils.translation import translate_text
     utils_available = True
 except Exception:
     utils_available = False
 
-# Define a list of valid API keys
-VALID_API_KEYS = ["your-secure-api-key"]
+# API/security configuration
+def _is_truthy(value):
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _parse_csv_env(name, default=None):
+    raw = os.environ.get(name, "")
+    if raw.strip():
+        return [item.strip() for item in raw.split(",") if item.strip()]
+    return list(default or [])
+
+
+VALID_API_KEYS = _parse_csv_env("API_KEYS", default=[])
+APP_SECRET = os.environ.get("APP_SECRET")
+if not APP_SECRET:
+    APP_SECRET = os.urandom(32).hex()
+
+ALLOWED_CORS_ORIGINS = _parse_csv_env(
+    "ALLOWED_CORS_ORIGINS",
+    default=[
+        "http://127.0.0.1:5000",
+        "http://localhost:5000",
+        "https://mail.google.com",
+        "https://outlook.live.com",
+        "https://outlook.office.com",
+        "chrome-extension://*",
+    ],
+)
+ALLOW_LOCAL_API_WITHOUT_KEY = _is_truthy(os.environ.get("ALLOW_LOCAL_API_WITHOUT_KEY", "true"))
+try:
+    API_RATE_LIMIT_PER_MINUTE = max(1, int(os.environ.get("API_RATE_LIMIT_PER_MINUTE", "180")))
+except ValueError:
+    API_RATE_LIMIT_PER_MINUTE = 180
+_api_request_log = {}
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('APP_SECRET', 'dev-secret')
+app.secret_key = APP_SECRET
 # Enable CORS for plugin API routes
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": ALLOWED_CORS_ORIGINS,
+            "methods": ["GET", "POST", "OPTIONS"],
+            "allow_headers": ["Content-Type", "Authorization", "X-API-Key"],
+        }
+    },
+)
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "predictions.db")
 
@@ -161,10 +202,10 @@ vectorizer_path = os.path.join("model", "vectorizer.pkl")
 # If model files are missing, try to train automatically (best-effort)
 if not (os.path.exists(model_path) and os.path.exists(vectorizer_path)):
     try:
-        print('[INFO] Model files missing — running training script...')
-        subprocess.check_call([sys.executable, 'train_model.py'])
+        app.logger.info("Model files missing. Running training script...")
+        subprocess.check_call([sys.executable, "train_model.py"])
     except Exception as e:
-        print(f"[WARN] Auto-train failed: {e}")
+        app.logger.warning(f"Auto-train failed: {e}")
 
 if os.path.exists(model_path) and os.path.exists(vectorizer_path):
     model = pickle.load(open(model_path, "rb"))
@@ -218,6 +259,58 @@ PSYCHOLOGICAL_CATEGORIES = {
 
 INVOICE_KEYWORDS = ["invoice", "wire transfer", "payment due", "vendor", "accounts payable"]
 ALLOWED_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg"}
+
+
+def _get_client_ip():
+    forwarded_for = request.headers.get("X-Forwarded-For", "").strip()
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return (request.remote_addr or "").strip()
+
+
+def _is_local_client(client_ip):
+    return client_ip in {"127.0.0.1", "::1", "localhost"} or client_ip.startswith("127.")
+
+
+def _extract_api_key():
+    direct = (request.headers.get("X-API-Key") or "").strip()
+    if direct:
+        return direct
+    auth = (request.headers.get("Authorization") or "").strip()
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return None
+
+
+def _is_rate_limited(client_ip):
+    now = time.time()
+    recent = [ts for ts in _api_request_log.get(client_ip, []) if now - ts < 60]
+    if len(recent) >= API_RATE_LIMIT_PER_MINUTE:
+        _api_request_log[client_ip] = recent
+        return True
+    recent.append(now)
+    _api_request_log[client_ip] = recent
+    return False
+
+
+@app.before_request
+def enforce_api_security():
+    if not request.path.startswith("/api/"):
+        return None
+
+    client_ip = _get_client_ip()
+    if _is_rate_limited(client_ip):
+        return jsonify({"error": "Too many requests. Please retry in a minute."}), 429
+
+    if ALLOW_LOCAL_API_WITHOUT_KEY and _is_local_client(client_ip):
+        return None
+
+    api_key = _extract_api_key()
+    if not VALID_API_KEYS:
+        return jsonify({"error": "API auth is not configured. Set API_KEYS environment variable."}), 503
+    if not api_key or api_key not in VALID_API_KEYS:
+        return jsonify({"error": "Unauthorized"}), 401
+    return None
 LOGO_DIR = os.path.join("static", "official_logos")
 OFFICIAL_LOGO_FILES = ["paypal.png", "amazon.png", "bank.png", "microsoft.png"]
 LOGO_HASH_THRESHOLD = 10
@@ -247,7 +340,7 @@ def load_official_logo_hashes():
                 with Image.open(logo_path) as logo_img:
                     hashes[filename.rsplit(".", 1)[0]] = imagehash.phash(logo_img.convert("RGB"))
     except Exception:
-        traceback.print_exc()
+        pass
     return hashes
 
 
@@ -319,7 +412,6 @@ def analyze_image_threat_intelligence(image_file):
             ocr_result = reader.readtext(temp_path)
             extracted_text = " ".join([str(part[1]).strip() for part in ocr_result if len(part) > 1 and str(part[1]).strip()])
         except Exception:
-            traceback.print_exc()
             extracted_text = ""
         default["extracted_text"] = extracted_text or "No text detected in image."
 
@@ -334,7 +426,7 @@ def analyze_image_threat_intelligence(image_file):
                     default["qr_phishing_detected"] = True
                     default["detected_threats"].append("QR Phishing Detected")
         except Exception:
-            traceback.print_exc()
+            pass
 
         # 3) Logo impersonation detection
         try:
@@ -353,7 +445,7 @@ def analyze_image_threat_intelligence(image_file):
                 default["logo_distance"] = int(best_distance)
                 default["detected_threats"].append("Possible Brand Impersonation")
         except Exception:
-            traceback.print_exc()
+            pass
 
         # 4) Visual aggression detection
         try:
@@ -373,7 +465,7 @@ def analyze_image_threat_intelligence(image_file):
                     default["visual_aggression_detected"] = True
                     default["detected_threats"].append("Aggressive Visual Design Pattern")
         except Exception:
-            traceback.print_exc()
+            pass
 
         # Text threat indicator
         extracted_lower = (default["extracted_text"] or "").lower()
@@ -397,8 +489,7 @@ def analyze_image_threat_intelligence(image_file):
         default["image_risk_score"] = round(risk_points / 100.0, 3)
         return default
     except Exception as exc:
-        print(f"[ERROR] Image Threat Intelligence failed: {exc}")
-        traceback.print_exc()
+        app.logger.exception(f"Image Threat Intelligence failed: {exc}")
         default["image_error"] = f"Image analysis failed: {exc}"
         return default
     finally:
@@ -531,7 +622,6 @@ def analyze_url_risk(email_text, manual_url=None):
                 "indicators": indicators
             })
         except Exception:
-            traceback.print_exc()
             url_details.append({
                 "url": url,
                 "domain": "",
@@ -1293,8 +1383,7 @@ def api_ocr_image():
             'image_risk_percent': float(intel.get("image_risk_percent") or 0.0),
         })
     except Exception as exc:
-        print(f"[ERROR] /api/ocr-image failed: {exc}")
-        traceback.print_exc()
+        app.logger.exception(f"/api/ocr-image failed: {exc}")
         return jsonify({'status': 'error', 'error': f'Unexpected OCR error: {exc}'}), 500
 
 
@@ -1587,6 +1676,9 @@ def predict():
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    debug_mode = _is_truthy(os.environ.get('FLASK_DEBUG', 'false'))
+    app.run(debug=debug_mode)
 
  
+
+

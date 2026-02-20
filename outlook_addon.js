@@ -5,7 +5,6 @@ Analyzes emails for phishing in real-time
 
 Office.onReady((info) => {
   if (info.host === Office.HostType.Outlook) {
-    console.log("Phishing Detector Add-in loaded");
   }
 });
 
@@ -166,10 +165,8 @@ async function monitorIncomingEmails() {
     
     // Monitor for new emails (requires appropriate permissions)
     mailbox.onReady(() => {
-      console.log("Monitoring for incoming emails");
     });
   } catch (error) {
-    console.log("Background monitoring not available:", error);
   }
 }
 
@@ -224,3 +221,4 @@ function downloadCSV(csv, filename) {
   a.click();
   window.URL.revokeObjectURL(url);
 }
+
