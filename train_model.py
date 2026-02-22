@@ -1,8 +1,8 @@
-
 import pandas as pd
 import pickle
 import os
 import re
+import logging
 import nltk
 from nltk.corpus import stopwords
 from nltk.stem import PorterStemmer
@@ -16,6 +16,9 @@ try:
     nltk.data.find('corpora/stopwords')
 except LookupError:
     nltk.download('stopwords')
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+logger = logging.getLogger(__name__)
 
 # Enhanced Phishing Email Dataset (realistic examples)
 data = {
@@ -79,10 +82,10 @@ data = {
 
 df = pd.DataFrame(data)
 
-print(f"Total emails in dataset: {len(df)}")
-print(f"Phishing emails: {(df['label'] == 1).sum()}")
-print(f"Legitimate emails: {(df['label'] == 0).sum()}")
-print()
+logger.info(f"Total emails in dataset: {len(df)}")
+logger.info(f"Phishing emails: {(df['label'] == 1).sum()}")
+logger.info(f"Legitimate emails: {(df['label'] == 0).sum()}")
+logger.info("")
 
 # Text preprocessing function
 def preprocess_text(text):
@@ -117,27 +120,27 @@ def preprocess_text(text):
     return ' '.join(words)
 
 # Apply preprocessing to all emails
-print("Preprocessing emails...")
+logger.info("Preprocessing emails...")
 df['email_processed'] = df['email'].apply(preprocess_text)
 
 # TF-IDF Vectorization with bigrams
-print("Vectorizing with TF-IDF (1,2)-grams...")
+logger.info("Vectorizing with TF-IDF (1,2)-grams...")
 vectorizer = TfidfVectorizer(ngram_range=(1, 2), max_features=500, min_df=1, max_df=0.8)
 X = vectorizer.fit_transform(df['email_processed'])
 y = df['label']
 
 # Train-test split with stratification
-print("Splitting dataset with stratification...")
+logger.info("Splitting dataset with stratification...")
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42, stratify=y
 )
 
-print(f"Training set size: {X_train.shape[0]}")
-print(f"Test set size: {X_test.shape[0]}")
-print()
+logger.info(f"Training set size: {X_train.shape[0]}")
+logger.info(f"Test set size: {X_test.shape[0]}")
+logger.info("")
 
 # Train Logistic Regression model
-print("Training Logistic Regression model...")
+logger.info("Training Logistic Regression model...")
 model = LogisticRegression(max_iter=200, random_state=42)
 model.fit(X_train, y_train)
 
@@ -151,16 +154,16 @@ precision = precision_score(y_test, y_pred_test)
 recall = recall_score(y_test, y_pred_test)
 f1 = f1_score(y_test, y_pred_test)
 
-print("=" * 50)
-print("MODEL PERFORMANCE METRICS")
-print("=" * 50)
-print(f"Training Accuracy: {train_accuracy:.4f} ({train_accuracy*100:.2f}%)")
-print(f"Test Accuracy: {test_accuracy:.4f} ({test_accuracy*100:.2f}%)")
-print(f"Precision: {precision:.4f}")
-print(f"Recall: {recall:.4f}")
-print(f"F1-Score: {f1:.4f}")
-print("=" * 50)
-print()
+logger.info("=" * 50)
+logger.info("MODEL PERFORMANCE METRICS")
+logger.info("=" * 50)
+logger.info(f"Training Accuracy: {train_accuracy:.4f} ({train_accuracy*100:.2f}%)")
+logger.info(f"Test Accuracy: {test_accuracy:.4f} ({test_accuracy*100:.2f}%)")
+logger.info(f"Precision: {precision:.4f}")
+logger.info(f"Recall: {recall:.4f}")
+logger.info(f"F1-Score: {f1:.4f}")
+logger.info("=" * 50)
+logger.info("")
 
 # Create model directory if it doesn't exist
 os.makedirs("model", exist_ok=True)
@@ -169,7 +172,7 @@ os.makedirs("model", exist_ok=True)
 pickle.dump(model, open("model/phishing_model.pkl", "wb"))
 pickle.dump(vectorizer, open("model/vectorizer.pkl", "wb"))
 
-print("✅ Model trained and saved successfully!")
-print("Files saved:")
-print("  - model/phishing_model.pkl")
-print("  - model/vectorizer.pkl")
+logger.info("Model trained and saved successfully.")
+logger.info("Files saved:")
+logger.info("  - model/phishing_model.pkl")
+logger.info("  - model/vectorizer.pkl")

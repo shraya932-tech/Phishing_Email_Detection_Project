@@ -54,7 +54,6 @@ function extractEmailContent() {
       html: bodyElement ? bodyElement.innerHTML : '',
     };
   } catch (error) {
-    console.error("Error extracting email:", error);
     return null;
   }
 }
@@ -99,7 +98,6 @@ async function analyzeCurrentEmail() {
     displayAnalysisPanel(result);
     
   } catch (error) {
-    console.error("Analysis error:", error);
     showNotification('Failed to analyze email', 'error');
   }
 }

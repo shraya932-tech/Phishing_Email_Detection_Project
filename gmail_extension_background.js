@@ -55,7 +55,6 @@ async function handleEmailAnalysis(emailData, sendResponse) {
     logAnalysis(emailData, result);
     
   } catch (error) {
-    console.error('Analysis error:', error);
     sendResponse({ success: false, error: error.message });
   }
 }

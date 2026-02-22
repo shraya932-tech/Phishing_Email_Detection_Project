@@ -1,22 +1,23 @@
 # Phishing Email Detection Project
 
 ## Description
-A Flask-based phishing email detection system that combines machine learning and rule-based analysis, with optional image threat intelligence and multilingual support.
+Phishing email detection platform built with Flask. It combines machine-learning classification, rule-based analysis, URL/sender intelligence, and optional image/OCR checks for phishing indicators.
 
 ## Features
-- ML + heuristic phishing classification
-- URL, sender-domain, and psychological trigger analysis
-- Optional OCR/image threat intelligence
-- REST API endpoints for integration
-- Web dashboard for recent analysis trends
-- Gmail/Outlook/Apple Mail integration assets
+- ML + rule-based phishing detection
+- URL risk analysis and suspicious link scoring
+- Sender-domain and impersonation checks
+- Psychological trigger and writing-pattern analysis
+- Optional image intelligence (OCR, QR, logo similarity)
+- REST APIs for browser/email client integrations
+- Dashboard with recent detection analytics
 
 ## Tech Stack
 - Python 3.11+
 - Flask, Flask-CORS
 - scikit-learn, pandas, numpy
-- easyocr, OpenCV, Pillow, pyzbar
-- langdetect, deep-translator
+- easyocr, OpenCV, Pillow, imagehash, pyzbar
+- langdetect, deep-translator, textstat, textblob
 - SQLite
 
 ## Installation
@@ -28,13 +29,13 @@ A Flask-based phishing email detection system that combines machine learning and
 pip install -r requirements.txt
 ```
 
-4. Create your environment file:
+4. Create environment variables:
 
 ```bash
 cp .env.example .env
 ```
 
-5. Train model artifacts (if missing):
+5. (Optional) Train model artifacts:
 
 ```bash
 python train_model.py
@@ -45,22 +46,30 @@ python train_model.py
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`.
+App default URL: `http://127.0.0.1:5000`
 
-## API
+## API Endpoints
+- `POST /api/predict`
 - `POST /api/analyze-email`
 - `POST /api/ocr-image`
 
 ## Project Structure
-- `app.py`: main Flask application
-- `model/`: trained model artifacts
-- `templates/`, `static/`: web frontend
-- `utils/`: helper modules
-- `gmail_extension/`, `outlook_addin/`: client integration assets
+- `app.py`: Flask app and API routes
+- `train_model.py`: model training script
+- `model/`: serialized model/vectorizer artifacts
+- `templates/`, `static/`: UI templates and assets
+- `utils/`: helper modules (language, translation, image analysis)
+- `gmail_extension/`, `outlook_addin/`: client-side integration assets
+- `Screenshots/`: UI screenshots
 
-## Notes
-- Keep `.env` out of version control.
-- Production deployments should run behind a WSGI server (for example, gunicorn/uwsgi) and with `FLASK_DEBUG=false`.
+## Setup Notes
+- `.env` must remain untracked.
+- Use strong values for `APP_SECRET` and `API_KEYS`.
+- For production, run behind a WSGI server and reverse proxy.
+- Keep `FLASK_DEBUG=false` in production.
 
 ## Screenshots
-Screenshots are not included in this repository yet.
+Screenshots are available in `Screenshots/`:
+- `Screenshots/Home_Page1.jpg`
+- `Screenshots/Dashboard.jpg`
+- `Screenshots/Plugin_Usage_Guide1.jpg`

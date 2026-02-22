@@ -1,9 +1,8 @@
 flask>=2.0.0
-numpy
-pandas
-scikit-learn
+numpy==1.26.4
+pandas==2.0.3
+scikit-learn==1.8.0
 nltk
-googletrans==4.0.0-rc1
 textblob
 pillow
 requests
@@ -15,3 +14,4 @@ langdetect
 deep-translator
 flask-cors
 textstat
+pytesseract

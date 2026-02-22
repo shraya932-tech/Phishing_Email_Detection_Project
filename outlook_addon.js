@@ -43,7 +43,6 @@ async function analyzeCurrentMessage() {
     });
     
   } catch (error) {
-    console.error("Error analyzing message:", error);
     showError("Failed to analyze email");
   }
 }
@@ -73,7 +72,6 @@ async function analyzeEmailWithServer(emailData) {
     
     return await response.json();
   } catch (error) {
-    console.error("API Error:", error);
     throw error;
   }
 }
@@ -184,7 +182,7 @@ async function exportPhishingLog() {
     // Trigger download
     downloadCSV(csv, 'phishing_log.csv');
   } catch (error) {
-    console.error("Error exporting log:", error);
+    showError("Failed to export phishing log.");
   }
 }
 

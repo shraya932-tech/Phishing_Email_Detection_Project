@@ -4,13 +4,12 @@ Supports: English, Spanish, French, German, Portuguese, Italian, Chinese, Japane
 """
 
 from textblob import TextBlob
-from googletrans import Translator
+from deep_translator import GoogleTranslator
 
 class LanguageSupport:
     """Handle multi-language email detection"""
     
     def __init__(self):
-        self.translator = Translator()
         self.supported_languages = {
             'en': 'English',
             'es': 'Spanish',
@@ -52,7 +51,7 @@ class LanguageSupport:
             detected_lang = blob.detect_language()
             language_name = self.supported_languages.get(detected_lang, 'Unknown')
             return detected_lang, language_name
-        except Exception as e:
+        except Exception:
             return 'en', 'English'  # Default to English
     
     def translate_to_english(self, text, source_language='auto'):
@@ -65,9 +64,9 @@ class LanguageSupport:
                     return text, 'English'
                 source_language = detected_lang
             
-            translation = self.translator.translate(text, src_lang=source_language, dest_lang='en')
+            translation = GoogleTranslator(source=source_language, target='en').translate(text)
             language_name = self.supported_languages.get(source_language, 'Unknown')
-            return translation['text'], language_name
+            return translation, language_name
         except Exception:
             return text, 'Unknown'
     
@@ -133,7 +132,6 @@ class LanguageSupport:
             if target_language == 'en':
                 return result_text
             
-            translation = self.translator.translate(result_text, dest_lang=target_language)
-            return translation['text']
+            return GoogleTranslator(source='auto', target=target_language).translate(result_text)
         except Exception:
             return result_text

@@ -1,5 +1,6 @@
 from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for, g
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 import pickle
 import json
 import os
@@ -43,13 +44,13 @@ except Exception:
 try:
     from language_support import LanguageSupport
     language_support_available = True
-except ImportError:
+except Exception:
     language_support_available = False
 
 try:
     from image_detection import ImagePhishingDetector
     image_detection_available = True
-except ImportError:
+except Exception:
     image_detection_available = False
 
 # new utils
@@ -89,7 +90,7 @@ ALLOWED_CORS_ORIGINS = _parse_csv_env(
         "chrome-extension://*",
     ],
 )
-ALLOW_LOCAL_API_WITHOUT_KEY = _is_truthy(os.environ.get("ALLOW_LOCAL_API_WITHOUT_KEY", "true"))
+ALLOW_LOCAL_API_WITHOUT_KEY = _is_truthy(os.environ.get("ALLOW_LOCAL_API_WITHOUT_KEY", "false"))
 try:
     API_RATE_LIMIT_PER_MINUTE = max(1, int(os.environ.get("API_RATE_LIMIT_PER_MINUTE", "180")))
 except ValueError:
@@ -109,6 +110,50 @@ CORS(
         }
     },
 )
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_exception(exc):
+    # Preserve explicit HTTP responses like 404/405.
+    if isinstance(exc, HTTPException):
+        return exc
+
+    app.logger.exception(f"Unhandled exception on {request.path}: {exc}")
+
+    # Keep API responses machine-readable.
+    if request.path.startswith("/api/"):
+        return jsonify({"status": "error", "message": "Unexpected server error"}), 500
+
+    current_lang = session.get('app_language', 'english') or 'english'
+    lang = LANGUAGES.get(current_lang.lower(), LANGUAGES.get('english', {}))
+    fallback_prediction = {
+        "result": "Analysis failed due to an unexpected server error. Please try again.",
+        "is_phishing": None,
+        "final_risk_level": "Unknown",
+        "warnings": ["Internal error occurred while processing this request."],
+        "email_risk_score": 0.0,
+        "url_risk_score": 0.0,
+        "ocr_risk_score": 0.0,
+        "final_risk": 0.0,
+        "attack_type": "Unknown",
+        "url_analysis": {"url_details": [], "suspicious_urls": [], "manual_url": None},
+        "brand_analysis": {"flagged_impersonations": []},
+        "psych_analysis": {"psychological_score": 0.0, "psychological_level": "Low", "trigger_categories": {}},
+        "writing_analysis": {"readability_score": None, "exclamation_count": 0, "capital_ratio": 0.0, "grammar_pattern_risk": 0.0},
+        "highlight_keywords": [],
+        "translation_enabled": False,
+        "image_enabled": False,
+    }
+    return render_template(
+        'index.html',
+        prediction=fallback_prediction,
+        selected_app_lang=current_lang,
+        selected_target_language='en',
+        translation_languages=TRANSLATION_LANGUAGES,
+        sender_value=request.form.get('sender', ''),
+        manual_url_value=request.form.get('manual_url', ''),
+        lang=lang
+    ), 200
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "predictions.db")
 
@@ -208,8 +253,13 @@ if not (os.path.exists(model_path) and os.path.exists(vectorizer_path)):
         app.logger.warning(f"Auto-train failed: {e}")
 
 if os.path.exists(model_path) and os.path.exists(vectorizer_path):
-    model = pickle.load(open(model_path, "rb"))
-    vectorizer = pickle.load(open(vectorizer_path, "rb"))
+    try:
+        model = pickle.load(open(model_path, "rb"))
+        vectorizer = pickle.load(open(vectorizer_path, "rb"))
+    except Exception as e:
+        app.logger.warning(f"Model load failed: {e}")
+        model = None
+        vectorizer = None
 else:
     model = None
     vectorizer = None
@@ -964,6 +1014,11 @@ def predict_v3():
     if image_result and image_result.get('combined_image_text'):
         combined_text = combined_text + '\n' + image_result.get('combined_image_text')
 
+    is_phishing = None
+    ml_probability = None
+    rule_score = None
+    combined_score = None
+
     if model and vectorizer:
         # ML prediction using combined text
         transformed_text = vectorizer.transform([combined_text])
@@ -1353,9 +1408,98 @@ def api_predict():
                 'highlight_keywords': build_highlight_keywords(keywords)
             })
         else:
-            return jsonify({'error': 'Model not available. Please train model.'}), 500
+            # Heuristic fallback when ML model cannot be loaded in current environment.
+            rule_score = float(rule_based_score(combined))
+            prediction = 'PHISHING' if rule_score >= 0.5 else 'LEGITIMATE'
+            if rule_score >= 0.85:
+                risk_level = 'Critical'
+            elif rule_score >= 0.65:
+                risk_level = 'High'
+            elif rule_score >= 0.4:
+                risk_level = 'Medium'
+            else:
+                risk_level = 'Safe'
+
+            has_keywords, _keyword_count, keywords = check_suspicious_keywords(combined)
+            has_url, url_count = detect_urls(combined)
+            exclamation_count = count_exclamation_marks(combined)
+            sender_domain = extract_sender_domain(data.get('from', ''), combined)
+            advanced = run_advanced_analysis(combined, sender_domain)
+            final_risk, final_risk_level = compute_final_risk(
+                0.0,
+                rule_score,
+                advanced["url_analysis"].get("url_risk_score", 0.0),
+                advanced["psych_analysis"].get("psychological_score", 0.0),
+                advanced["brand_analysis"].get("impersonation_risk", 0.0),
+            )
+
+            explanation_parts = []
+            if has_keywords:
+                explanation_parts.append("Suspicious language detected.")
+            if has_url:
+                explanation_parts.append(f"Contains {url_count} URL(s).")
+            if exclamation_count > 3:
+                explanation_parts.append("Excessive urgency punctuation.")
+            if not explanation_parts:
+                explanation_parts.append("No strong phishing indicators found.")
+
+            return jsonify({
+                'prediction': prediction,
+                'confidence': round(rule_score, 4),
+                'risk_level': risk_level,
+                'combined_score': round(rule_score, 4),
+                'ml_probability': None,
+                'rule_score': round(rule_score, 4),
+                'suspicious_keywords': keywords[:10] if has_keywords else [],
+                'explanation': ' '.join(explanation_parts),
+                'sender_domain': sender_domain,
+                'url_analysis': advanced["url_analysis"],
+                'brand_analysis': advanced["brand_analysis"],
+                'psych_analysis': advanced["psych_analysis"],
+                'writing_analysis': advanced["writing_analysis"],
+                'attack_type': advanced["attack_type"],
+                'final_risk': round(final_risk * 100, 2),
+                'final_risk_level': final_risk_level,
+                'highlight_keywords': build_highlight_keywords(keywords),
+                'model_available': False,
+                'message': 'ML model unavailable; returned rule-based fallback analysis.'
+            })
     except Exception as e:
-        return jsonify({'error': f'Unexpected error: {str(e)}'}), 500
+        app.logger.exception(f"/api/predict failed: {e}")
+        combined = ((email_text if 'email_text' in locals() else '') or '').lower()
+        rule_score = float(rule_based_score(combined)) if combined else 0.0
+        prediction = 'PHISHING' if rule_score >= 0.5 else 'LEGITIMATE'
+        risk_level = 'Critical' if rule_score >= 0.85 else ('High' if rule_score >= 0.65 else ('Medium' if rule_score >= 0.4 else 'Safe'))
+        has_keywords, _keyword_count, keywords = check_suspicious_keywords(combined)
+        sender_domain = extract_sender_domain((data.get('from', '') if 'data' in locals() and isinstance(data, dict) else ''), combined)
+        advanced = {
+            "url_analysis": {"urls": [], "url_details": [], "suspicious_urls": [], "url_risk_score": 0.0, "url_risk_score_percent": 0.0, "manual_url": None, "manual_url_error": None, "auto_extracted_urls": []},
+            "brand_analysis": {"mentioned_brands": [], "flagged_impersonations": [], "impersonation_risk": 0.0},
+            "psych_analysis": {"psychological_score": 0.0, "psychological_level": "Low", "trigger_categories": {}},
+            "writing_analysis": {"readability_score": None, "exclamation_count": 0, "capital_ratio": 0.0, "grammar_pattern_risk": 0.0},
+            "attack_type": "Generic Phishing"
+        }
+        return jsonify({
+            'prediction': prediction,
+            'confidence': round(rule_score, 4),
+            'risk_level': risk_level,
+            'combined_score': round(rule_score, 4),
+            'ml_probability': None,
+            'rule_score': round(rule_score, 4),
+            'suspicious_keywords': keywords[:10] if has_keywords else [],
+            'explanation': 'Fallback analysis returned after processing error.',
+            'sender_domain': sender_domain,
+            'url_analysis': advanced["url_analysis"],
+            'brand_analysis': advanced["brand_analysis"],
+            'psych_analysis': advanced["psych_analysis"],
+            'writing_analysis': advanced["writing_analysis"],
+            'attack_type': advanced["attack_type"],
+            'final_risk': round(float(advanced["url_analysis"].get("url_risk_score", 0.0)) * 100, 2),
+            'final_risk_level': risk_level,
+            'highlight_keywords': build_highlight_keywords(keywords),
+            'model_available': bool(model and vectorizer),
+            'message': f'Fallback response due to processing error: {str(e)}'
+        }), 200
 
 
 @app.route('/api/ocr-image', methods=['POST'])
@@ -1561,118 +1705,176 @@ def predict():
     rule_score = None
     combined_score = None
     if model and vectorizer:
-        transformed_text = vectorizer.transform([analysis_text])
-        ml_probability = float(model.predict_proba(transformed_text)[0][1])
-        rule_score = rule_based_score(analysis_text)
-        combined_score = combine_predictions(ml_probability, rule_score)
-        is_phishing = combined_score >= 0.5
-        result = "⚠️ PHISHING EMAIL DETECTED" if is_phishing else "✅ LEGITIMATE EMAIL"
+        try:
+            transformed_text = vectorizer.transform([analysis_text])
+            ml_probability = float(model.predict_proba(transformed_text)[0][1])
+            rule_score = rule_based_score(analysis_text)
+            combined_score = combine_predictions(ml_probability, rule_score)
+            is_phishing = combined_score >= 0.5
+            result = "⚠️ PHISHING EMAIL DETECTED" if is_phishing else "✅ LEGITIMATE EMAIL"
+        except Exception as exc:
+            app.logger.exception(f"/predict inference failed: {exc}")
+            ml_probability = None
+            rule_score = rule_based_score(analysis_text)
+            combined_score = None
+            is_phishing = None
+            result = "Model inference failed. Please retrain model via train_model.py."
     else:
         result = "Model not trained yet. Please run train_model.py first."
 
-    sender_domain = extract_sender_domain(sender_text, email_text)
-    advanced = run_advanced_analysis(analysis_text, sender_domain, manual_url=manual_url)
-    url_analysis = advanced["url_analysis"]
-    brand_analysis = advanced["brand_analysis"]
-    psych_analysis = advanced["psych_analysis"]
-    writing_analysis = advanced["writing_analysis"]
-    attack_type = advanced["attack_type"]
+    try:
+        sender_domain = extract_sender_domain(sender_text, email_text)
+        advanced = run_advanced_analysis(analysis_text, sender_domain, manual_url=manual_url)
+        url_analysis = advanced["url_analysis"]
+        brand_analysis = advanced["brand_analysis"]
+        psych_analysis = advanced["psych_analysis"]
+        writing_analysis = advanced["writing_analysis"]
+        attack_type = advanced["attack_type"]
 
-    email_risk_score = round(float((combined_score if combined_score is not None else (rule_score or 0.0)) * 100), 2)
-    url_risk_score = round(float(url_analysis.get("url_risk_score_percent", 0.0)), 2)
-    image_risk_score = round(float(image_risk_contribution or 0.0), 2)
-    final_risk_value, final_classification = compute_final_risk(
-        ml_probability or 0.0,
-        rule_score or 0.0,
-        url_analysis.get("url_risk_score", 0.0),
-        psych_analysis.get("psychological_score", 0.0),
-        brand_analysis.get("impersonation_risk", 0.0),
-        image_risk_score / 100.0,
-    )
-    final_combined_score = round(final_risk_value * 100, 2)
+        email_risk_score = round(float((combined_score if combined_score is not None else (rule_score or 0.0)) * 100), 2)
+        url_risk_score = round(float(url_analysis.get("url_risk_score_percent", 0.0)), 2)
+        image_risk_score = round(float(image_risk_contribution or 0.0), 2)
+        final_risk_value, final_classification = compute_final_risk(
+            ml_probability or 0.0,
+            rule_score or 0.0,
+            url_analysis.get("url_risk_score", 0.0),
+            psych_analysis.get("psychological_score", 0.0),
+            brand_analysis.get("impersonation_risk", 0.0),
+            image_risk_score / 100.0,
+        )
+        final_combined_score = round(final_risk_value * 100, 2)
 
-    details = {
-        'result': result,
-        'is_phishing': is_phishing,
-        'ml_probability': f"{(ml_probability or 0)*100:.2f}%" if ml_probability is not None else "N/A",
-        'rule_score': f"{(rule_score or 0)*100:.2f}%" if rule_score is not None else "N/A",
-        'combined_score': f"{(combined_score or 0)*100:.2f}%" if combined_score is not None else "N/A",
-        'confidence': "High" if combined_score is not None and (combined_score > 0.75 or combined_score < 0.25) else "Medium",
-        'translation_enabled': enable_translation,
-        'detected_language': detected_language,
-        'translated_text': translated_text,
-        'target_language': target_language,
-        'target_language_name': TRANSLATION_LANGUAGES.get(target_language, target_language),
-        'translation_error': translation_error,
-        'image_enabled': enable_image_analysis,
-        'image_threat_intel': image_threat_intel,
-        'extracted_image_text': extracted_image_text,
-        'image_risk_contribution': image_risk_contribution,
-        'image_error': image_error,
-        'manual_url_input': manual_url or None,
-        'sender_domain': sender_domain,
-        'url_analysis': url_analysis,
-        'brand_analysis': brand_analysis,
-        'psych_analysis': psych_analysis,
-        'writing_analysis': writing_analysis,
-        'attack_type': attack_type,
-        'email_risk_score': email_risk_score,
-        'url_risk_score': url_risk_score,
-        'ocr_risk_score': image_risk_score,
-        'final_risk': final_combined_score,
-        'final_risk_level': final_classification,
-        'final_classification': final_classification
-    }
+        details = {
+            'result': result,
+            'is_phishing': is_phishing,
+            'ml_probability': f"{(ml_probability or 0)*100:.2f}%" if ml_probability is not None else "N/A",
+            'rule_score': f"{(rule_score or 0)*100:.2f}%" if rule_score is not None else "N/A",
+            'combined_score': f"{(combined_score or 0)*100:.2f}%" if combined_score is not None else "N/A",
+            'confidence': "High" if combined_score is not None and (combined_score > 0.75 or combined_score < 0.25) else "Medium",
+            'translation_enabled': enable_translation,
+            'detected_language': detected_language,
+            'translated_text': translated_text,
+            'target_language': target_language,
+            'target_language_name': TRANSLATION_LANGUAGES.get(target_language, target_language),
+            'translation_error': translation_error,
+            'image_enabled': enable_image_analysis,
+            'image_threat_intel': image_threat_intel,
+            'extracted_image_text': extracted_image_text,
+            'image_risk_contribution': image_risk_contribution,
+            'image_error': image_error,
+            'manual_url_input': manual_url or None,
+            'sender_domain': sender_domain,
+            'url_analysis': url_analysis,
+            'brand_analysis': brand_analysis,
+            'psych_analysis': psych_analysis,
+            'writing_analysis': writing_analysis,
+            'attack_type': attack_type,
+            'email_risk_score': email_risk_score,
+            'url_risk_score': url_risk_score,
+            'ocr_risk_score': image_risk_score,
+            'final_risk': final_combined_score,
+            'final_risk_level': final_classification,
+            'final_classification': final_classification
+        }
 
-    has_keywords, keyword_count, keywords = check_suspicious_keywords(analysis_text)
-    url_count = len(url_analysis.get("urls", []))
-    exclamation_count = count_exclamation_marks(analysis_text)
-    details['warnings'] = []
-    if has_keywords:
-        details['warnings'].append(f"Found {keyword_count} suspicious keyword(s): {', '.join(keywords[:5])}")
-    if url_count:
-        details['warnings'].append(f"Contains {url_count} URL(s)")
-    if manual_url and url_analysis.get("manual_url_error"):
-        details['warnings'].append(url_analysis.get("manual_url_error"))
-    if exclamation_count > 3:
-        details['warnings'].append(f"Excessive exclamation marks ({exclamation_count} found)")
-    if not details['warnings']:
-        details['warnings'] = None
-    details['highlight_keywords'] = build_highlight_keywords(keywords)
+        has_keywords, keyword_count, keywords = check_suspicious_keywords(analysis_text)
+        url_count = len(url_analysis.get("urls", []))
+        exclamation_count = count_exclamation_marks(analysis_text)
+        details['warnings'] = []
+        if has_keywords:
+            details['warnings'].append(f"Found {keyword_count} suspicious keyword(s): {', '.join(keywords[:5])}")
+        if url_count:
+            details['warnings'].append(f"Contains {url_count} URL(s)")
+        if manual_url and url_analysis.get("manual_url_error"):
+            details['warnings'].append(url_analysis.get("manual_url_error"))
+        if exclamation_count > 3:
+            details['warnings'].append(f"Excessive exclamation marks ({exclamation_count} found)")
+        if not details['warnings']:
+            details['warnings'] = None
+        details['highlight_keywords'] = build_highlight_keywords(keywords)
 
-    # Persist prediction safely even when model is unavailable.
-    db = get_db()
-    cursor = db.cursor()
-    cursor.execute(
-        '''
-        INSERT INTO predictions (email_text, is_phishing, ml_probability, rule_score, combined_score)
-        VALUES (?, ?, ?, ?, ?)
-        ''',
-        (email_text[:500], 1 if is_phishing else 0 if is_phishing is not None else None, ml_probability, rule_score, combined_score)
-    )
-    prediction_id = cursor.lastrowid
-    persist_metadata(
-        prediction_id=prediction_id,
-        sender_domain=sender_domain,
-        url_analysis=url_analysis,
-        brand_analysis=brand_analysis,
-        psych_analysis=psych_analysis,
-        attack_type=attack_type,
-        suspicious_keywords=keywords if 'keywords' in locals() else [],
-        final_risk=float(final_combined_score) / 100.0,
-    )
-    db.commit()
+        # Persist prediction safely even when model is unavailable.
+        try:
+            db = get_db()
+            cursor = db.cursor()
+            cursor.execute(
+                '''
+                INSERT INTO predictions (email_text, is_phishing, ml_probability, rule_score, combined_score)
+                VALUES (?, ?, ?, ?, ?)
+                ''',
+                (email_text[:500], 1 if is_phishing else 0 if is_phishing is not None else None, ml_probability, rule_score, combined_score)
+            )
+            prediction_id = cursor.lastrowid
+            persist_metadata(
+                prediction_id=prediction_id,
+                sender_domain=sender_domain,
+                url_analysis=url_analysis,
+                brand_analysis=brand_analysis,
+                psych_analysis=psych_analysis,
+                attack_type=attack_type,
+                suspicious_keywords=keywords if 'keywords' in locals() else [],
+                final_risk=float(final_combined_score) / 100.0,
+            )
+            db.commit()
+        except Exception as exc:
+            app.logger.exception(f"/predict database persistence failed: {exc}")
 
-    return render_template(
-        'index.html',
-        prediction=details,
-        selected_app_lang=current_lang,
-        selected_target_language=target_language,
-        translation_languages=TRANSLATION_LANGUAGES,
-        sender_value=sender_text,
-        manual_url_value=manual_url,
-        lang=lang
-    )
+        return render_template(
+            'index.html',
+            prediction=details,
+            selected_app_lang=current_lang,
+            selected_target_language=target_language,
+            translation_languages=TRANSLATION_LANGUAGES,
+            sender_value=sender_text,
+            manual_url_value=manual_url,
+            lang=lang
+        )
+    except Exception as exc:
+        app.logger.exception(f"/predict failed: {exc}")
+        safe_details = {
+            'result': 'Analysis failed due to a server-side error. Please try again.',
+            'is_phishing': None,
+            'ml_probability': 'N/A',
+            'rule_score': 'N/A',
+            'combined_score': 'N/A',
+            'confidence': 'Unknown',
+            'translation_enabled': enable_translation,
+            'detected_language': detected_language,
+            'translated_text': translated_text,
+            'target_language': target_language,
+            'target_language_name': TRANSLATION_LANGUAGES.get(target_language, target_language),
+            'translation_error': translation_error,
+            'image_enabled': enable_image_analysis,
+            'image_threat_intel': image_threat_intel,
+            'extracted_image_text': extracted_image_text,
+            'image_risk_contribution': image_risk_contribution,
+            'image_error': image_error or f"Server error: {exc}",
+            'manual_url_input': manual_url or None,
+            'sender_domain': None,
+            'url_analysis': {"urls": [], "url_details": [], "suspicious_urls": [], "url_risk_score": 0.0, "url_risk_score_percent": 0.0, "manual_url": manual_url or None, "manual_url_error": None, "auto_extracted_urls": []},
+            'brand_analysis': {"mentioned_brands": [], "flagged_impersonations": [], "impersonation_risk": 0.0},
+            'psych_analysis': {"psychological_score": 0.0, "psychological_level": "Low", "trigger_categories": {}},
+            'writing_analysis': {"readability_score": None, "exclamation_count": 0, "capital_ratio": 0.0, "grammar_pattern_risk": 0.0},
+            'attack_type': 'Generic Phishing',
+            'email_risk_score': 0.0,
+            'url_risk_score': 0.0,
+            'ocr_risk_score': round(float(image_risk_contribution or 0.0), 2),
+            'final_risk': 0.0,
+            'final_risk_level': 'Unknown',
+            'final_classification': 'Unknown',
+            'warnings': [f"Internal error: {exc}"],
+            'highlight_keywords': build_highlight_keywords([]),
+        }
+        return render_template(
+            'index.html',
+            prediction=safe_details,
+            selected_app_lang=current_lang,
+            selected_target_language=target_language,
+            translation_languages=TRANSLATION_LANGUAGES,
+            sender_value=sender_text,
+            manual_url_value=manual_url,
+            lang=lang
+        ), 200
 
 
 if __name__ == '__main__':
@@ -1680,5 +1882,9 @@ if __name__ == '__main__':
     app.run(debug=debug_mode)
 
  
+
+
+
+
 
 
