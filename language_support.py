@@ -5,8 +5,6 @@ Supports: English, Spanish, French, German, Portuguese, Italian, Chinese, Japane
 
 from textblob import TextBlob
 from googletrans import Translator
-import pickle
-import os
 
 class LanguageSupport:
     """Handle multi-language email detection"""
@@ -70,8 +68,7 @@ class LanguageSupport:
             translation = self.translator.translate(text, src_lang=source_language, dest_lang='en')
             language_name = self.supported_languages.get(source_language, 'Unknown')
             return translation['text'], language_name
-        except Exception as e:
-            print(f"Translation error: {str(e)}")
+        except Exception:
             return text, 'Unknown'
     
     def check_keywords_multilingual(self, text, language='en'):
@@ -138,18 +135,5 @@ class LanguageSupport:
             
             translation = self.translator.translate(result_text, dest_lang=target_language)
             return translation['text']
-        except Exception as e:
+        except Exception:
             return result_text
-
-
-# Example usage
-if __name__ == '__main__':
-    lang_support = LanguageSupport()
-    
-    # Test with Spanish email
-    spanish_email = "¡URGENTE! Verifica tu cuenta ahora o será suspendida. Haz clic aquí"
-    result = lang_support.process_multilingual_email(spanish_email, None, None)
-    
-    print(f"Detected Language: {result['detected_language']}")
-    print(f"Translated: {result['translated_text']}")
-    print(f"Keywords Found: {result['keyword_count']}")
